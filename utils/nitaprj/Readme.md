@@ -119,17 +119,18 @@ For the example below `junos-terraform` repository was cloned locally, as highli
 
 ### 6. Review the project and build it
 
-1. Review `my-fabric/hosts`, `group_vars/`, and `host_vars/` for the expected
-   devices, management addresses, and configuration values.
-2. Review `my-fabric/build/sites.yaml`, the generated role, and `project.yaml`.
-   Check `build/runtime.yaml` for the NETCONF connection settings required by
-   your environment. The profile contains lab credential defaults; supply
-   appropriate credentials securely rather than committing them to the project.
+1. Review `<project-name>/hosts`, `group_vars/`, and `host_vars/` for the expected devices, management addresses, and configuration values.
 
-3. Check `my-fabric/manifest` and add any additional files or directories that
-   your project needs in its archive.
-4. Build the project from `utils/nitaprj`. The following example shows the
-   archive entries and the paths of the resulting files:
+2. Review `<project-name>/build/sites.yaml`, the generated role, and `project.yaml`. Check `build/runtime.yaml` for the NETCONF connection settings required by your environment.
+
+3. Build the project using `utils/nitaprj.sh` shell script by supplying `build` argument along with `<project-name>`. 
+
+Syntax
+```
+./nitaprj.sh build <project-name>
+```
+
+The following example shows the build process of `my-fabric` project and the paths of the resulting files.
 
 ```
 (venv) vishalc@vishalc-mbp nitaprj % ./nitaprj.sh build my-fabric
@@ -175,10 +176,7 @@ Build completed. Project file is /Users/vishalc/new_jtaf/nita/utils/nitaprj/my-f
 
 ```
 
-The command produces `my-fabric/my-fabric.zip` and
-`my-fabric/my-fabric.xlsx`. It packages the manifest entries and generates the
-workbook from YAML files under `group_vars` and `host_vars`, excluding
-`registry.yaml`. Existing output files are moved to `.bak` files.
+The command produces `my-fabric/my-fabric.zip` and `my-fabric/my-fabric.xlsx`. It packages the manifest entries and generates the workbook from YAML files under `group_vars` and `host_vars`, excluding `registry.yaml`. Existing output files are moved to `.bak` files.
 
 ### 7. Use the project in NITA
 
@@ -190,23 +188,3 @@ workbook from YAML files under `group_vars` and `host_vars`, excluding
    does not itself deploy configuration to devices.
 
 For the NITA interface workflow, see [NITA examples](../../docs/nita-examples.md).
-
-## Commands from inside a project
-
-Each created project contains a `nitaprj` symlink. From inside the project,
-omit the project name when generating a role or building:
-
-```bash
-cd /path/to/nita/utils/nitaprj/my-fabric
-./nitaprj generate-role -p <yang-paths-and-files> -x <xml-config-files> -t <device-type>
-./nitaprj build
-```
-
-Replace the placeholders with actual arguments. Paths passed to `generate-role`
-are resolved from the current directory. The `create` command is available only
-outside a project; use `./nitaprj.sh version` to display the utility version.
-
-## License
-
-See individual files for license information. The profile and scripts
-are licensed under the Apache 2.0 License.
