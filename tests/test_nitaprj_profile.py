@@ -458,8 +458,8 @@ class NitaprjProfileTests(unittest.TestCase):
         self.assertEqual(effective["netconf_port"], 830)
 
     def test_create_profile_selection(self):
-        for profile_args, expected_profile in (([], "jtaf-ansible"), (["generic"], "generic")):
-            with self.subTest(profile=expected_profile):
+        for profile_args in ([], ["jtaf-ansible"]):
+            with self.subTest(profile_args=profile_args):
                 project_name = f"nitaprj-test-{uuid.uuid4().hex}"
                 project_dir = NITAPRJ_DIR / project_name
                 try:
@@ -473,15 +473,33 @@ class NitaprjProfileTests(unittest.TestCase):
                     )
 
                     self.assertEqual(result.returncode, 0, result.stdout + result.stderr)
-                    self.assertIn(f"using profile '{expected_profile}'", result.stdout)
+                    self.assertIn("using profile 'jtaf-ansible'", result.stdout)
                     self.assertEqual(
                         (project_dir / "build.sh").read_bytes(),
-                        (NITAPRJ_DIR / "profiles" / expected_profile / "build.sh").read_bytes(),
+                        (JTAF_PROFILE / "build.sh").read_bytes(),
                     )
-                    self.assertEqual(
-                        (project_dir / "enrich_variables.py").exists(),
-                        expected_profile == "jtaf-ansible",
+                    self.assertTrue((project_dir / "enrich_variables.py").is_file())
+                finally:
+                    shutil.rmtree(project_dir, ignore_errors=True)
+
+    def test_create_rejects_other_profiles_before_creating_directory(self):
+        for profile_args in (["generic"], ["missing"], ["../jtaf-ansible"],
+                             ["jtaf-ansible", "extra"]):
+            with self.subTest(profile_args=profile_args):
+                project_name = f"nitaprj-test-{uuid.uuid4().hex}"
+                project_dir = NITAPRJ_DIR / project_name
+                try:
+                    result = subprocess.run(
+                        ["bash", str(NITAPRJ_SCRIPT), "create", project_name, *profile_args],
+                        cwd=NITAPRJ_DIR,
+                        input="n\n",
+                        text=True,
+                        capture_output=True,
+                        check=False,
                     )
+                    self.assertNotEqual(result.returncode, 0)
+                    self.assertIn("Only the jtaf-ansible profile is supported", result.stdout)
+                    self.assertFalse(project_dir.exists())
                 finally:
                     shutil.rmtree(project_dir, ignore_errors=True)
 

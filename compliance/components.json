@@ -623,7 +623,7 @@
       "version": null,
       "version_status": "unknown",
       "reference": "Not pinned by NITA",
-      "conditions": "Generic project builder imports yaml; version provided by its execution environment",
+      "conditions": "JTAF Ansible project tools import yaml; version provided by their execution environment",
       "optional": false,
       "license": null,
       "license_sources": [
