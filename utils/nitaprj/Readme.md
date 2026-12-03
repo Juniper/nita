@@ -9,7 +9,7 @@ name, devices, and configuration values with those as per your environment.
 
 ## Prerequisites
 
-- Bash, Python 3.9 or later, Git, `zip`, and either `wget` or `curl`.
+- Bash, Python 3.10 or later, Git, `zip`, and either `wget` or `curl`.
 - SSH access to the GitHub repositories used in this example.
 - A NITA installation to upload and run the resulting project.
 
@@ -31,7 +31,7 @@ drwxr-xr-x  24 vishalc  staff    768 Nov 26 11:10 nita
 
 ### 2. Clone the junos-terraform repository (Optional)
 
-To explain the installation and JTAF-Ansible role generation procedure as an example `junos-terraform` repository is being used here. Since this repository contains Junos YANF models, also it has XML configurations of a sample Data Centre.
+To explain the installation and JTAF-Ansible role generation procedure as an example `junos-terraform` repository is being used here. Since this repository contains Junos YANG models, also it has XML configurations of a sample Data Centre.
 
 ```
 vishalc@vishalc-mbp new_jtaf % git clone git@github.com:Juniper/junos-terraform.git
@@ -43,7 +43,7 @@ drwxr-xr-x  30 vishalc  staff    960 Nov 26 11:12 junos-terraform
 
 ### 3. Create a virtual environment
 
-Create and activate a Python virtual environment, then install Junos-Terraform and YAML-to-Excel utility. Keep the environment active for the remaining commands:
+Create and activate a Python virtual environment, then install Junos-Terraform and YAML-to-Excel utilities. Keep the environment active for the remaining commands:
 
 ```
 vishalc@vishalc-mbp new_jtaf % python3 -m venv venv
@@ -60,7 +60,7 @@ vishalc@vishalc-mbp new_jtaf % source venv/bin/activate
 
 To create a project execute shell script `utils/nitaprj.sh` and provide project name as an argument to the script. Provide 'y' when script asks to create git repository.
 
-In this example project named `my-fabric` is being created
+In this example a project named `my-fabric` is being created
 
 
 ```
@@ -95,7 +95,7 @@ You can run './nitaprj.sh build my-fabric to build or test the project from curr
 To generate JTAF-Ansible role and the respective variables, same shell script `utils/nitaprj.sh` has to be executed, but this time it has to be supplied with an argument `generate-role` along with the name of project created in step 4. The `generate-role` argument **MUST** be supplied with additional arguments that are as follows:
 
 * `-p` - Path to all Junos YANG files
-* `-x` - One or more device XML configuration files. They identify the configuration used to filter the schema and are also used to generate inventory and variables. Supply XML for the same device type
+* `-x` - One or more device XML configuration files. They identify the configuration used to filter the schema and are also used to generate inventory and variables.
 * `-t` -  Device type or role identifier, such as `vqfx`. The role is placed in `roles/<device-type>_role`
 * `-v` - (optional) A YANG version label, such as `18.2R3`, printed by the wrapper
 
@@ -105,7 +105,7 @@ Syntax
   -p <yang-paths-and-files> -x <xml-config-files> -t <device-type> \
   [-v <yang-version>]
 ```
-For the example below `junos-terraform` repository was cloned locally, as highlighted in step 2, as it contains required Junos YANG files and sample Junos XML configurations for `vqfx` device type.
+For the below example `junos-terraform` repository was cloned locally, highlighted in step 2, as it contains required Junos YANG files and sample Junos XML configurations for `vqfx` device type.
 
 
 ```
@@ -117,13 +117,31 @@ For the example below `junos-terraform` repository was cloned locally, as highli
   -v 18.2R3
 ```
 
-### 6. Review the project and build it
+### 6. Populate `group_vars`, `host_vars` and `hosts` file
 
-1. Review `<project-name>/hosts`, `group_vars/`, and `host_vars/` for the expected devices, management addresses, and configuration values.
+Inside the project directory, `hosts` needs to be popualted with all the device information. All common variables and group common variables needs to be populated in `groups_vars` directory. Individual host variables needs to be populated in `host_vars` directory.
 
-2. Review `<project-name>/build/sites.yaml`, the generated role, and `project.yaml`. Check `build/runtime.yaml` for the NETCONF connection settings required by your environment.
+For the below example, we are copying them from `junos-terraform` repository which was cloned locally.
 
-3. Build the project using `utils/nitaprj.sh` shell script by supplying `build` argument along with `<project-name>`. 
+```
+vishalc@vishalc-mbp nita % cp -R ../junos-terraform/examples/ansible/ansible_files/group_vars/* utils/nitaprj/my-fabric/group_vars
+
+vishalc@vishalc-mbp nita % cp ../junos-terraform/examples/ansible/ansible_files/host_vars/* utils/nitaprj/my-fabric/host_vars
+
+vishalc@vishalc-mbp nita % cp ../junos-terraform/examples/ansible/ansible_files/hosts utils/nitaprj/my-fabric
+```
+
+Update `build/runtime.yaml` for the NETCONF connection settings required by your environment. Provide username and password for `netconf_user` and `netconf_passwd` variables.
+
+```
+netconf_user: "{{ lookup('ansible.builtin.env', 'ANSIBLE_NET_USERNAME') | default('<USER>', true) }}"
+
+netconf_passwd: "{{ lookup('ansible.builtin.env', 'ANSIBLE_NET_PASSWORD') | default('<PASSWD>', true) }}"
+```
+
+### 7. Build the project
+
+Build the project using `utils/nitaprj.sh` shell script by supplying `build` argument along with `<project-name>`. 
 
 Syntax
 ```
@@ -178,13 +196,29 @@ Build completed. Project file is /Users/vishalc/new_jtaf/nita/utils/nitaprj/my-f
 
 The command produces `my-fabric/my-fabric.zip` and `my-fabric/my-fabric.xlsx`. It packages the manifest entries and generates the workbook from YAML files under `group_vars` and `host_vars`, excluding `registry.yaml`. Existing output files are moved to `.bak` files.
 
-### 7. Use the project in NITA
+### 7. Use NITA Webapp
 
-1. In the NITA web application, add the ZIP as a network type.
-2. Add a network using that network type and the project's `hosts` file.
-3. Import the generated XLSX workbook into the network configuration. Review
-   the configuration and device connectivity before triggering a build.
-4. Run the appropriate project action in NITA. Packaging with `nitaprj.sh build`
-   does not itself deploy configuration to devices.
+Follow [NITA-WEBAPP](https://github.com/vishalchainani/nita-webapp#nita-web-application-2610) on how to access NITA Webapp.
+
+1. In the NITA web application, select `Network Types` from the left menu then click `Upload Zip` button to add the `<project-name>.zip` generated in preceding step. Below example shows addition of `my-fabric` project in NITA webapp.
+
+   ![Add a network type](../../docs/images/demo/demo_jtaf_anisble_adding_network_type.png)
+
+2. From the left menu navigate to `Networks` and click on `Add Network` button. Fill in the fields `Name` and `Description` provided in `New Network`. Select the `Network Type` from the drop menu which would be the `<project-name>`, and upload the `hosts` file from the created project folder. Then click on `Create` button.
+![Add Networks](../../docs/images/demo/demo_jtaf_ansible_add_networks.png)
+
+   ![Network Success](../../docs/images/demo/demo_jtaf_ansible_networks_success.png)
+
+
+3. Once the `Network` is successfully created it is displayed in a row on the Networks page. It provides few buttons when hovered over the newly created network. Click on `Workbook` button.
+![Workbook option](../../docs/images/demo/demo_jtaf_ansible_networks_added.png)
+
+4. From the newly created network page click on `Upload Workbook` button and select the spreadsheet `<project-name>.xlsx` created by `nitaprj.sh` shell script in step 3. In below example `my-fabric.xlsx` is uploaded.
+![Add workbook](../../docs/images/demo/demo_jtaf_ansible_add_workbook.png)
+
+5. Go to `Actions` menu within the same page, the click `Run` button of row `Build (apply JTAF roles)`.
+![JTAF Build successful](../../docs/images/demo/demo_jtaf_ansible_build_successful.png)
+
+
 
 For the NITA interface workflow, see [NITA examples](../../docs/nita-examples.md).
