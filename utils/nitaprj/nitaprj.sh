@@ -329,10 +329,24 @@ action_generate_role() {
     cp -R "${generated_dir}/roles/${role_name}" "${project_dir}/roles/${role_name}"
     cp -R "${generated_dir}/filter_plugins/." "${project_dir}/filter_plugins/"
 
-    if [ -f "${generated_dir}/trimmed_schema.json" ]; then
-        cp "${generated_dir}/trimmed_schema.json" "${project_dir}/configs/trimmed_schema.json"
+    local schema_file="${generated_dir}/trimmed_schema.json"
+    if [ ! -f "$schema_file" ]; then
+        schema_file="${generated_dir}/trimmed_schema.json.gz"
+    fi
+    if [ -f "$schema_file" ]; then
+        local project_schema_file="${project_dir}/configs/$(basename "$schema_file")"
+        if ! cp "$schema_file" "$project_schema_file"; then
+            echo "Error: Failed to copy trimmed schema to ${project_schema_file}."
+            rm -rf "$work_dir"
+            exit 1
+        fi
+        if [[ "$schema_file" == *.gz ]]; then
+            rm -f "${project_dir}/configs/trimmed_schema.json"
+        else
+            rm -f "${project_dir}/configs/trimmed_schema.json.gz"
+        fi
         jtaf-xml2yaml \
-            -j "${generated_dir}/trimmed_schema.json" \
+            -j "$schema_file" \
             -x "${xml_args[@]}" \
             -d "${project_dir}" \
             --hosts-file "${project_dir}/hosts" \
@@ -371,19 +385,20 @@ action_generate_role() {
 
 action_build() {
     project_name=$1
+    local project_basename
+    project_basename=$(basename "$project_name")
     echo "Building project '$project_name'"
     echo "Building"
     echo "Current directory is $(pwd)"
-    target_archive="${project_name}.zip"
+    target_archive="${project_basename}.zip"
     check_yaml2xls
-    xls_file=${project_name}.xlsx
+    xls_file="${project_basename}.xlsx"
     if [ -f ${target_archive} ] ; then
 	 mv $target_archive ${target_archive}.bak
     fi	    
     if [ -f ${xls_file} ] ; then
 	 mv  ${xls_file} ${xls_file}.bak
     fi	    
-    $ZIP -r ${target_archive} -x "group_vars/env.y*" "*/__pycache__/*" "*.pyc" -@ < manifest
 
     # workaround to make sure env variables are replaced with "XXXXXXXXX"
     # to prevent accidental credential leak
@@ -406,13 +421,32 @@ action_build() {
         exit 1
     fi
 
-    $YAML2XLS $yaml_files ${project_name}.xlsx
+    $YAML2XLS $yaml_files "$xls_file"
+    local xls_status=$?
 
     #return original env.yaml
     cp $NITATMP/env.y* group_vars
     rm -rf  $NITATMP
+    if [ $xls_status -ne 0 ]; then
+        echo "Error: yaml2xls.py failed to generate '${xls_file}'."
+        exit $xls_status
+    fi
+    if [ ! -f "$xls_file" ]; then
+        echo "Error: Workbook '${xls_file}' was not created."
+        exit 1
+    fi
+
+    append_line_once manifest "$xls_file"
+    "$ZIP" -r "$target_archive" -x "group_vars/env.y*" "*/__pycache__/*" "*.pyc" -@ < manifest
+    local zip_status=$?
+    if [ $zip_status -ne 0 ]; then
+        echo "Error: Failed to create '${target_archive}'."
+        exit $zip_status
+    fi
+
     echo "Build completed. Project file is $(pwd)/${target_archive}"
     echo "           Variable xlsx file is $(pwd)/${xls_file}"
+    echo "Warning: The data within ${target_archive} may contain sensitive information like password etc"
     if [ ${script_name} != ${INNER_SCRIPT_NAME} ]; then
        cd .. 
     fi

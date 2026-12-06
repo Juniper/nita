@@ -10,7 +10,7 @@ name, devices, and configuration values with those as per your environment.
 ## Prerequisites
 
 - Bash, Python 3.10 or later, Git, `zip`, and either `wget` or `curl`.
-- SSH access to the GitHub repositories used in this example.
+- HTTPS access to the GitHub repositories used in this example.
 - A NITA installation to upload and run the resulting project.
 
 ## JTAF Ansible profile
@@ -23,7 +23,7 @@ configurations, then packages the role and project variables for NITA.
 Clone NITA repository and check that a local directory is created:
 
 ```
-vishalc@vishalc-mbp new_jtaf % git clone git@github.com:Juniper/nita.git
+vishalc@vishalc-mbp new_jtaf % git clone https://github.com/Juniper/nita.git
 
 vishalc@vishalc-mbp new_jtaf % ls -ltr
 drwxr-xr-x  24 vishalc  staff    768 Nov 26 11:10 nita
@@ -34,7 +34,7 @@ drwxr-xr-x  24 vishalc  staff    768 Nov 26 11:10 nita
 To explain the installation and JTAF-Ansible role generation procedure as an example `junos-terraform` repository is being used here. Since this repository contains Junos YANG models, also it has XML configurations of a sample Data Centre.
 
 ```
-vishalc@vishalc-mbp new_jtaf % git clone git@github.com:Juniper/junos-terraform.git
+vishalc@vishalc-mbp new_jtaf % git clone https://github.com/Juniper/junos-terraform.git
 
 vishalc@vishalc-mbp new_jtaf % ls -ltr
 drwxr-xr-x  24 vishalc  staff    768 Nov 26 11:10 nita
@@ -50,9 +50,9 @@ vishalc@vishalc-mbp new_jtaf % python3 -m venv venv
 
 vishalc@vishalc-mbp new_jtaf % source venv/bin/activate
 
-(venv) vishalc@vishalc-mbp new_jtaf % pip install git+ssh://git@github.com/Juniper/junos-terraform.git
+(venv) vishalc@vishalc-mbp new_jtaf % pip install https://github.com/Juniper/junos-terraform.git
 
-(venv) vishalc@vishalc-mbp new_jtaf % pip install git+ssh://git@github.com/Juniper/nita-yaml-to-excel.git
+(venv) vishalc@vishalc-mbp new_jtaf % pip install https://github.com/Juniper/nita-yaml-to-excel.git
 ```
 
 
@@ -107,6 +107,7 @@ Syntax
 ```
 For the below example `junos-terraform` repository was cloned locally, highlighted in step 2, as it contains required Junos YANG files and sample Junos XML configurations for `vqfx` device type.
 
+The generated trimmed schema is copied into the project's `configs` directory as either `trimmed_schema.json` or `trimmed_schema.json.gz`, depending on the installed `junos-terraform` version. The script passes that schema to `jtaf-xml2yaml`.
 
 ```
 (venv) vishalc@vishalc-mbp nitaprj % ./nitaprj.sh generate-role my-fabric \
@@ -117,19 +118,7 @@ For the below example `junos-terraform` repository was cloned locally, highlight
   -v 18.2R3
 ```
 
-### 6. Populate `group_vars`, `host_vars` and `hosts` file
-
-Inside the project directory, `hosts` needs to be popualted with all the device information. All common variables and group common variables needs to be populated in `groups_vars` directory. Individual host variables needs to be populated in `host_vars` directory.
-
-For the below example, we are copying them from `junos-terraform` repository which was cloned locally.
-
-```
-vishalc@vishalc-mbp nita % cp -R ../junos-terraform/examples/ansible/ansible_files/group_vars/* utils/nitaprj/my-fabric/group_vars
-
-vishalc@vishalc-mbp nita % cp ../junos-terraform/examples/ansible/ansible_files/host_vars/* utils/nitaprj/my-fabric/host_vars
-
-vishalc@vishalc-mbp nita % cp ../junos-terraform/examples/ansible/ansible_files/hosts utils/nitaprj/my-fabric
-```
+### 6. Update Username and Password
 
 Update `build/runtime.yaml` for the NETCONF connection settings required by your environment. Provide username and password for `netconf_user` and `netconf_passwd` variables.
 
@@ -164,7 +153,9 @@ Current directory is /Users/vishalc/new_jtaf/nita/utils/nitaprj/my-fabric
   adding: build/commit.yaml (deflated 72%)
   adding: build.sh (deflated 57%)
   adding: configs/ (stored 0%)
+  adding: configs/trimmed_schema.json.gz (stored 0%)
   adding: configs/.gitkeep (deflated 2%)
+  adding: configs/empty_leaf_paths.json (deflated 67%)
   adding: create_ansible_job_k8s.py (deflated 62%)
   adding: enrich_variables.py (deflated 72%)
   adding: filter_plugins/ (stored 0%)
@@ -172,29 +163,77 @@ Current directory is /Users/vishalc/new_jtaf/nita/utils/nitaprj/my-fabric
   adding: filter_plugins/nita_management.py (deflated 76%)
   adding: filter_plugins/jtaf_filters.py (deflated 73%)
   adding: group_vars/ (stored 0%)
-  adding: group_vars/all.yaml (stored 0%)
-  adding: hosts (deflated 11%)
+  adding: group_vars/vqfx_role_candidate3/ (stored 0%)
+  adding: group_vars/vqfx_role_candidate3/all.yaml (deflated 66%)
+  adding: group_vars/vqfx_role_candidate4/ (stored 0%)
+  adding: group_vars/vqfx_role_candidate4/all.yaml (deflated 64%)
+  adding: group_vars/vqfx_role_candidate5/ (stored 0%)
+  adding: group_vars/vqfx_role_candidate5/all.yaml (deflated 54%)
+  adding: group_vars/vqfx_role_candidate2/ (stored 0%)
+  adding: group_vars/vqfx_role_candidate2/all.yaml (deflated 54%)
+  adding: group_vars/registry.yaml (deflated 77%)
+  adding: group_vars/vqfx_role_candidate17/ (stored 0%)
+  adding: group_vars/vqfx_role_candidate17/all.yaml (deflated 68%)
+  adding: group_vars/vqfx_role_candidate10/ (stored 0%)
+  adding: group_vars/vqfx_role_candidate10/all.yaml (deflated 70%)
+  adding: group_vars/vqfx_role_candidate11/ (stored 0%)
+  adding: group_vars/vqfx_role_candidate11/all.yaml (deflated 54%)
+  adding: group_vars/vqfx_role_candidate16/ (stored 0%)
+  adding: group_vars/vqfx_role_candidate16/all.yaml (deflated 70%)
+  adding: group_vars/vqfx_role_candidate9/ (stored 0%)
+  adding: group_vars/vqfx_role_candidate9/all.yaml (deflated 63%)
+  adding: group_vars/vqfx_role_candidate7/ (stored 0%)
+  adding: group_vars/vqfx_role_candidate7/all.yaml (deflated 57%)
+  adding: group_vars/vqfx_role_candidate1/ (stored 0%)
+  adding: group_vars/vqfx_role_candidate1/all.yaml (deflated 54%)
+  adding: group_vars/vqfx_role_candidate6/ (stored 0%)
+  adding: group_vars/vqfx_role_candidate6/all.yaml (deflated 56%)
+  adding: group_vars/vqfx_role_candidate8/ (stored 0%)
+  adding: group_vars/vqfx_role_candidate8/all.yaml (deflated 76%)
+  adding: group_vars/vqfx_role_candidate13/ (stored 0%)
+  adding: group_vars/vqfx_role_candidate13/all.yaml (deflated 73%)
+  adding: group_vars/vqfx_role_candidate14/ (stored 0%)
+  adding: group_vars/vqfx_role_candidate14/all.yaml (deflated 78%)
+  adding: group_vars/vqfx_role_candidate15/ (stored 0%)
+  adding: group_vars/vqfx_role_candidate15/all.yaml (deflated 73%)
+  adding: group_vars/vqfx_role_candidate12/ (stored 0%)
+  adding: group_vars/vqfx_role_candidate12/all.yaml (deflated 56%)
+  adding: group_vars/all.yaml (deflated 65%)
+  adding: hosts (deflated 85%)
   adding: host_vars/ (stored 0%)
+  adding: host_vars/dc1-spine1.yaml (deflated 77%)
+  adding: host_vars/dc2-spine1.yaml (deflated 76%)
+  adding: host_vars/dc1-borderleaf1.yaml (deflated 79%)
+  adding: host_vars/dc1-leaf3.yaml (deflated 78%)
   adding: host_vars/.gitkeep (stored 0%)
-  adding: manifest (deflated 36%)
+  adding: host_vars/dc1-leaf2.yaml (deflated 75%)
+  adding: host_vars/dc1-leaf1.yaml (deflated 76%)
+  adding: host_vars/dc1-borderleaf2.yaml (deflated 79%)
+  adding: host_vars/dc2-spine2.yaml (deflated 76%)
+  adding: host_vars/dc1-spine2.yaml (deflated 77%)
+  adding: manifest (deflated 35%)
   adding: make_etc_hosts.yaml (deflated 44%)
   adding: project.yaml (deflated 72%)
   adding: run_build.sh (deflated 51%)
   adding: roles/ (stored 0%)
   adding: roles/vqfx_role/ (stored 0%)
-  adding: roles/vqfx_role/tasks/ (stored 0%)
-  adding: roles/vqfx_role/tasks/main.yml (deflated 66%)
+  adding: roles/vqfx_role/defaults/ (stored 0%)
   adding: roles/vqfx_role/defaults/main.yml (deflated 44%)
   adding: roles/vqfx_role/templates/ (stored 0%)
-  adding: roles/.gitkeep (stored 0%)
-  adding: roles/vqfx_role/defaults/ (stored 0%)
   adding: roles/vqfx_role/templates/template.j2 (deflated 91%)
+  adding: roles/.gitkeep (stored 0%)
+  adding: roles/vqfx_role/tasks/ (stored 0%)
+  adding: roles/vqfx_role/tasks/main.yml (deflated 66%)
+  adding: my-fabric.xlsx (deflated 6%)
 Build completed. Project file is /Users/vishalc/new_jtaf/nita/utils/nitaprj/my-fabric/my-fabric.zip
            Variable xlsx file is /Users/vishalc/new_jtaf/nita/utils/nitaprj/my-fabric/my-fabric.xlsx
+Warning: The data within my-fabric.zip may contain sensitive information like password etc
 
 ```
 
-The command produces `my-fabric/my-fabric.zip` and `my-fabric/my-fabric.xlsx`. It packages the manifest entries and generates the workbook from YAML files under `group_vars` and `host_vars`, excluding `registry.yaml`. Existing output files are moved to `.bak` files.
+The command produces `my-fabric/my-fabric.zip` and `my-fabric/my-fabric.xlsx`. It packages the manifest entries, including the generated workbook, and generates the workbook from YAML files under `group_vars` and `host_vars`, excluding `registry.yaml`. The archive includes `hosts`, `group_vars`, and `host_vars` recursively, except `group_vars/env.y*` files are excluded. Existing output files are moved to `.bak` files.
+
+The build prints a warning after completion: `The data within my-fabric.zip may contain sensitive information like password etc`. Review the archive before sharing it.
 
 ### 7. Use NITA Webapp
 
