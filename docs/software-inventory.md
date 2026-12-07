@@ -2,8 +2,8 @@
 
 NITA publishes a **pre-build inventory of declared direct dependencies** for this
 repository. It covers the NITA component references, nginx/MariaDB, host package
-requirements, Kubernetes/Calico, optional tools, and the generic project
-builder's Python imports.
+requirements, Kubernetes/Calico, optional tools, and the JTAF Ansible project
+tools' Python imports.
 
 The inventory is a pilot for [issue #81](https://github.com/Juniper/nita/issues/81).
 It is not an inventory of the packages installed on a particular machine or

@@ -1,4 +1,5 @@
 import argparse
+import gzip
 import ipaddress
 import json
 from pathlib import Path
@@ -18,8 +19,11 @@ def load_mapping(path):
 def schema_leaves(project):
     path = project / "configs" / "trimmed_schema.json"
     if not path.exists():
+        path = project / "configs" / "trimmed_schema.json.gz"
+    if not path.exists():
         return {}
-    with path.open(encoding="utf-8") as source:
+    opener = gzip.open if path.suffix == ".gz" else open
+    with opener(path, "rt", encoding="utf-8") as source:
         schema = json.load(source)
     leaves = {}
 

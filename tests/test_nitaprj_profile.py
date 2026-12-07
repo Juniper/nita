@@ -1,11 +1,13 @@
-import os
+import gzip
 import importlib.util
 import json
+import os
 import shutil
 import subprocess
 import tempfile
 import unittest
 import uuid
+import zipfile
 import xml.etree.ElementTree as ET
 from pathlib import Path
 
@@ -457,6 +459,52 @@ class NitaprjProfileTests(unittest.TestCase):
         self.assertEqual(effective["netconf_passwd"], runtime["netconf_passwd"])
         self.assertEqual(effective["netconf_port"], 830)
 
+    def test_create_profile_selection(self):
+        for profile_args in ([], ["jtaf-ansible"]):
+            with self.subTest(profile_args=profile_args):
+                project_name = f"nitaprj-test-{uuid.uuid4().hex}"
+                project_dir = NITAPRJ_DIR / project_name
+                try:
+                    result = subprocess.run(
+                        ["bash", str(NITAPRJ_SCRIPT), "create", project_name, *profile_args],
+                        cwd=NITAPRJ_DIR,
+                        input="n\n",
+                        text=True,
+                        capture_output=True,
+                        check=False,
+                    )
+
+                    self.assertEqual(result.returncode, 0, result.stdout + result.stderr)
+                    self.assertIn("using profile 'jtaf-ansible'", result.stdout)
+                    self.assertEqual(
+                        (project_dir / "build.sh").read_bytes(),
+                        (JTAF_PROFILE / "build.sh").read_bytes(),
+                    )
+                    self.assertTrue((project_dir / "enrich_variables.py").is_file())
+                finally:
+                    shutil.rmtree(project_dir, ignore_errors=True)
+
+    def test_create_rejects_other_profiles_before_creating_directory(self):
+        for profile_args in (["generic"], ["missing"], ["../jtaf-ansible"],
+                             ["jtaf-ansible", "extra"]):
+            with self.subTest(profile_args=profile_args):
+                project_name = f"nitaprj-test-{uuid.uuid4().hex}"
+                project_dir = NITAPRJ_DIR / project_name
+                try:
+                    result = subprocess.run(
+                        ["bash", str(NITAPRJ_SCRIPT), "create", project_name, *profile_args],
+                        cwd=NITAPRJ_DIR,
+                        input="n\n",
+                        text=True,
+                        capture_output=True,
+                        check=False,
+                    )
+                    self.assertNotEqual(result.returncode, 0)
+                    self.assertIn("Only the jtaf-ansible profile is supported", result.stdout)
+                    self.assertFalse(project_dir.exists())
+                finally:
+                    shutil.rmtree(project_dir, ignore_errors=True)
+
     def test_jtaf_ansible_create_renders_and_packages_project_yaml(self):
         project_name = f"nitaprj-test-{uuid.uuid4().hex}"
         project_dir = NITAPRJ_DIR / project_name
@@ -551,6 +599,64 @@ class NitaprjProfileTests(unittest.TestCase):
                 "enrich_variables.py", (project / "manifest").read_text().splitlines()
             )
 
+    def test_generate_role_accepts_gzipped_trimmed_schema(self):
+        with tempfile.TemporaryDirectory() as temp_dir:
+            root = Path(temp_dir)
+            project = root / "project"
+            shutil.copytree(JTAF_PROFILE, project)
+            tools = root / "bin"
+            tools.mkdir()
+            generator = tools / "jtaf-yang2ansible"
+            generator.write_text(
+                "#!/bin/bash\n"
+                "mkdir -p ansible-provider-junos-qfx/roles/qfx_role/tasks "
+                "ansible-provider-junos-qfx/filter_plugins\n"
+                "echo '[]' > ansible-provider-junos-qfx/roles/qfx_role/tasks/main.yml\n"
+                "printf '%s' '{\"root\":{\"children\":[{\"name\":\"accept\","
+                "\"path\":\"\",\"type\":\"leaf\",\"leaf-type\":\"empty\"}]}}' "
+                "| gzip -c > ansible-provider-junos-qfx/trimmed_schema.json.gz\n"
+            )
+            converter_args = root / "xml2yaml-args"
+            converter = tools / "jtaf-xml2yaml"
+            converter.write_text(
+                "#!/bin/bash\n"
+                'printf "%s\\n" "$@" > "$XML2YAML_ARGS"\n'
+            )
+            generator.chmod(0o755)
+            converter.chmod(0o755)
+            xml = root / "config.xml"
+            xml.write_text("<configuration><accept/></configuration>")
+            env = dict(
+                os.environ,
+                PATH=f"{tools}:{os.environ['PATH']}",
+                XML2YAML_ARGS=str(converter_args),
+            )
+            result = subprocess.run(
+                [
+                    "bash", str(NITAPRJ_SCRIPT), "generate-role", str(project),
+                    "-p", "schema.yang", "-x", str(xml), "-t", "qfx",
+                ],
+                cwd=NITAPRJ_DIR,
+                env=env,
+                text=True,
+                capture_output=True,
+            )
+            self.assertEqual(result.returncode, 0, result.stdout + result.stderr)
+            project_schema = project / "configs/trimmed_schema.json.gz"
+            self.assertTrue(project_schema.is_file())
+            with gzip.open(project_schema, "rt", encoding="utf-8") as source:
+                self.assertEqual(
+                    json.load(source)["root"]["children"][0]["name"], "accept"
+                )
+            args = converter_args.read_text().splitlines()
+            self.assertEqual(
+                args[args.index("-j") + 1].rsplit("/", 1)[-1],
+                "trimmed_schema.json.gz",
+            )
+            self.assertEqual(
+                ENRICH.schema_leaves(project)["accept"]["leaf-type"], "empty"
+            )
+
     def test_build_stops_on_render_failure_and_preserves_exit_code(self):
         self._run_build_with_stub(render_status=2, commit_status=0, expected=2)
 
@@ -562,6 +668,50 @@ class NitaprjProfileTests(unittest.TestCase):
 
     def test_build_stops_on_deployment_preflight_failure(self):
         self._run_build_with_stub(0, 0, 1, preflight_status=4)
+
+    def test_build_archive_includes_workbook_and_project_files(self):
+        with tempfile.TemporaryDirectory() as temp_dir:
+            root = Path(temp_dir)
+            project = root / "fabric"
+            shutil.copytree(JTAF_PROFILE, project)
+            shutil.copy(
+                NITAPRJ_DIR / "enrich_variables.py",
+                project / "enrich_variables.py",
+            )
+            (project / "group_vars" / "all.yaml").write_text("{}\n")
+            (project / "group_vars" / "env.yaml").write_text("password: secret\n")
+            (project / "host_vars" / "device.yaml").write_text("{}\n")
+            tools = root / "bin"
+            tools.mkdir()
+            yaml2xls = tools / "yaml2xls.py"
+            yaml2xls.write_text("#!/bin/bash\ntouch \"${@: -1}\"\n")
+            yaml2xls.chmod(0o755)
+            temp_work = root / "tmp"
+            temp_work.mkdir()
+            env = dict(
+                os.environ,
+                PATH=f"{tools}:{os.environ['PATH']}",
+                TMPDIR=str(temp_work),
+            )
+            result = subprocess.run(
+                ["bash", str(NITAPRJ_SCRIPT), "build", str(project)],
+                cwd=NITAPRJ_DIR,
+                env=env,
+                text=True,
+                capture_output=True,
+            )
+            self.assertEqual(result.returncode, 0, result.stdout + result.stderr)
+            self.assertIn(
+                "The data within fabric.zip may contain sensitive information",
+                result.stdout,
+            )
+            with zipfile.ZipFile(project / "fabric.zip") as archive:
+                names = set(archive.namelist())
+            self.assertIn("fabric.xlsx", names)
+            self.assertIn("hosts", names)
+            self.assertIn("group_vars/all.yaml", names)
+            self.assertIn("host_vars/device.yaml", names)
+            self.assertNotIn("group_vars/env.yaml", names)
 
     def _run_build_with_stub(self, render_status, commit_status, expected, preflight_status=0):
         with tempfile.TemporaryDirectory() as temp_dir:

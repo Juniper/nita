@@ -1,219 +1,263 @@
 # NITA Project Utility (`nitaprj.sh`)
 
-This utility script helps you create, build, and manage NITA-based network automation projects using predefined profiles.
+Use `nitaprj.sh` to create a project from the `jtaf-ansible` profile and
+package it for NITA.
 
-## Features
+The following is an illustrative example. Replace the paths, project
+name, devices, and configuration values with those as per your environment.
 
-- **Project Creation:**  
-  Create a new project directory from a profile template (default: `generic`).
 
-- **Project Build:**  
-  Package your project files into a zip archive and generate an Excel summary of variables, with sensitive environment variables scrubbed.
+## Prerequisites
 
-- **Version Display:**  
-  Show the script version.
+- Bash, Python 3.10 or later, Git, `zip`, and either `wget` or `curl`.
+- HTTPS access to the GitHub repositories used in this example.
+- A NITA installation to upload and run the resulting project.
 
-## Usage
+## JTAF Ansible profile
 
-You can run the script in two ways, depending on your current directory:
+This workflow generates an Ansible role from Junos YANG models and device XML
+configurations, then packages the role and project variables for NITA.
 
-### 1. From Outside the Project Directory
+### 1. Clone the NITA repository
 
-Call the script as `nitaprj.sh` and specify the project name as an argument:
+Clone NITA repository and check that a local directory is created:
 
-```sh
-./nitaprj.sh build <projectname>
+```
+vishalc@vishalc-mbp new_jtaf % git clone https://github.com/Juniper/nita.git
+
+vishalc@vishalc-mbp new_jtaf % ls -ltr
+drwxr-xr-x  24 vishalc  staff    768 Nov 26 11:10 nita
 ```
 
-### 2. From Inside the Project Directory
+### 2. Clone the junos-terraform repository (Optional)
 
-Call the script as `nitaprj` (the script creates a symlink with this name in each project). The script automatically detects it is running inside a project by the name it is called:
+To explain the installation and JTAF-Ansible role generation procedure as an example `junos-terraform` repository is being used here. Since this repository contains Junos YANG models, also it has XML configurations of a sample Data Centre.
 
-```sh
-./nitaprj build
+```
+vishalc@vishalc-mbp new_jtaf % git clone https://github.com/Juniper/junos-terraform.git
+
+vishalc@vishalc-mbp new_jtaf % ls -ltr
+drwxr-xr-x  24 vishalc  staff    768 Nov 26 11:10 nita
+drwxr-xr-x  30 vishalc  staff    960 Nov 26 11:12 junos-terraform
 ```
 
-### Commands
+### 3. Create a virtual environment
 
-- `create <projectname> [profilename]`  
-  Create a new project directory using the specified profile (default: `generic`).  
-  **Note:** The `create` command can only be run from outside the project directory.
+Create and activate a Python virtual environment, then install Junos-Terraform and YAML-to-Excel utilities. Keep the environment active for the remaining commands:
 
-- `build <projectname>`  
-  Build the specified project (creates a zip archive and an xlsx file).
+```
+vishalc@vishalc-mbp new_jtaf % python3 -m venv venv
 
-- `version`  
-  Display the script version.
+vishalc@vishalc-mbp new_jtaf % source venv/bin/activate
 
-### Example
+(venv) vishalc@vishalc-mbp new_jtaf % pip install https://github.com/Juniper/junos-terraform.git
 
-```sh
-# Create a new project called myproject (from outside any project directory)
-./nitaprj.sh create myproject
-
-# Build the project from outside the project directory
-./nitaprj.sh build myproject
-
-# Or, build the project from inside the project directory
-cd myproject
-./nitaprj build
+(venv) vishalc@vishalc-mbp new_jtaf % pip install https://github.com/Juniper/nita-yaml-to-excel.git
 ```
 
-## Notes
 
-### JTAF Ansible builds
+### 4. Create the project
 
-The `jtaf-ansible` profile renders generated roles before deploying their XML with
-`juniper.device.config` using `load: merge`. It does not use the legacy
-`junos_commit_config` role, which assembles text `.cfg` fragments.
+To create a project execute shell script `utils/nitaprj.sh` and provide project name as an argument to the script. Provide 'y' when script asks to create git repository.
 
-Before deployment, the profile inspects the generated IPv4 configuration for the
-management unit (`management_interface.int`, default `em0.0`; bare names such as
-the enrichment helper's `em0` refer to unit `0`). Static addresses are detected
-both directly under `configuration/interfaces` and in active, globally applied
-configuration groups such as the generated `JTAF_ANSIBLE` group. Unapplied,
-inactive, and globally excluded groups are ignored. If that unit has
-an active static address, it retrieves its committed DHCP configuration without
-loading or committing changes. Existing active DHCP is marked for deletion in a
-separate, private copy of the generated XML. The DHCP deletion and static address
-are then loaded and committed together; there is no separate DHCP-removal commit.
-Other interfaces, DHCP-only management units, and IPv6 configuration are unchanged.
-If DHCP is already absent, no deletion is emitted. Invalid XML, ambiguous management
-entries, conflicting generated DHCP/static settings, and retrieval errors stop
-deployment. Inherited DHCP or unrelated pending candidate changes require separate
-review; this workflow does not alter configuration groups or discard candidates.
-For grouped static addresses, the DHCP deletion is added to the top-level
-management interface, where the existing explicit DHCP resides, not to the group.
-Group contents and `apply-groups` are preserved. Interface-scoped or nested group
-application and inherited DHCP still require separate review.
+In this example a project named `my-fabric` is being created
 
-The deployment also retrieves committed logical units on explicitly named
-physical ports configured as aggregate members or VLAN-tagged interfaces.
-Conflicting empty units (containing only their name) are marked for deletion at
-the top-level interface, without changing the generated configuration group.
-Aggregate members cannot retain active logical units. On tagged ports, only
-units absent from the generated configuration and lacking a VLAN ID are
-considered for cleanup; desired units and existing valid tagged units are kept.
-Non-empty conflicting units stop deployment for manual review rather than being
-deleted. Inactive units, unrelated ports, and ordinary untagged interfaces are
-unchanged. Inherited logical units and interface-scoped group application require
-separate review. Invalid generated aggregation/tagging settings and retrieval
-failures also stop deployment. DHCP and empty-unit deletions are prepared in
-private XML copies and included in the existing single merge/commit transaction.
 
-Existing projects must copy both `build/commit.yaml` and
-`filter_plugins/nita_management.py` from `profiles/jtaf-ansible` before using this
-behavior. Updating the profile alone does not update an uploaded project archive.
-The filter is automatically packaged through the existing `filter_plugins`
-manifest entry. Management changes can affect connectivity; validate the intended
-static address and access path before deployment.
-
-Runtime paths live in `build/runtime.yaml`, outside workbook-managed
-`group_vars` and `host_vars`. Generated roles load this file and write separate
-XML files for each device under `/var/tmp/build/<host>/xml`. Do not put runtime
-defaults only in `group_vars/all.yaml`: workbook generation replaces that file.
-
-New `jtaf-ansible` projects include `enrich_variables.py` in their archives.
-After each workbook update, `run_build.sh` uses it to restore
-`management_interface` from the IPv4 address on `em0.0` before creating the
-Ansible Job. Missing or ambiguous addresses stop the launcher. Hostname
-preparation uses this address when `ansible_host` is the inventory name, while
-preserving explicit `ansible_host` overrides.
-
-Enrichment also restores presence flags that workbook conversion turned into
-text. YANG `empty` leaves become boolean `true`; `false` omits the statement.
-Ordinary string fields are unchanged. `generate-role` records empty leaf
-elements observed in the input XML in `configs/empty_leaf_paths.json`, including
-presence flags modeled as strings by the schema. The hint file is included in
-the project archive with `configs`.
-
-For an existing project, copy the updated enrichment helper and record these
-hints using the original XML inputs before the next build:
-
-```sh
-python3 enrich_variables.py . --record-empty-leaves /path/to/device1.xml /path/to/device2.xml
+```
+(venv) vishalc@vishalc-mbp new_jtaf % cd nita/utils/nitaprj
+(venv) vishalc@vishalc-mbp nitaprj % ./nitaprj.sh create my-fabric
+Creating project 'my-fabric' using profile 'jtaf-ansible'
+Do you want to create a git repository? [y/n]: y
+hint: Using 'master' as the name for the initial branch. This default branch name
+hint: will change to "main" in Git 3.0. To configure the initial branch name
+hint: to use in all of your new repositories, which will suppress this warning,
+hint: call:
+hint:
+hint: 	git config --global init.defaultBranch <name>
+hint:
+hint: Names commonly chosen instead of 'master' are 'main', 'trunk' and
+hint: 'development'. The just-created branch can be renamed via this command:
+hint:
+hint: 	git branch -m <name>
+hint:
+hint: Disable this message with "git config set advice.defaultBranchName false"
+Initialized empty Git repository in /Users/vishalc/new_jtaf/nita/utils/nitaprj/my-fabric/.git/
+Empty project 'my-fabric' created
+You can now edit the files in 'my-fabric'
+You can run './nitaprj build' to build or test the project inside the project directory
+Or
+You can run './nitaprj.sh build my-fabric to build or test the project from current directory
 ```
 
-For existing projects, copy `enrich_variables.py` from this utility directory,
-add it to the project manifest, and update `run_build.sh` and
-`make_etc_hosts.yaml` from the profile. A non-default management interface can
-be specified in `variable_metadata.yaml` as supported by the enrichment helper.
 
-The device username (from `ANSIBLE_NET_USERNAME`, falling back to `jcluser`),
-password (from `ANSIBLE_NET_PASSWORD`, falling back to the default lab password)
-and NETCONF port (`830`) also live in
-`build/runtime.yaml` so workbook updates cannot remove them. Edit that file for
-your environment; these play-level values override inventory values, including
-any `netconf_user` or `netconf_passwd` rows in the workbook, while
-Ansible extra variables can override them per invocation.
-The packaged password is a lab default and travels in the project archive. For
-any other credentials, supply `ANSIBLE_NET_USERNAME` and `ANSIBLE_NET_PASSWORD`
-through the job's environment (optional `group_vars/env.yaml`, or a Secret as
-described below) instead of editing them into the archive. To use SSH key
-authentication, remove `netconf_passwd` from `build/runtime.yaml`.
+### 5. Generate the role and variables
 
-For Secret-based authentication, provision a Kubernetes Secret containing keys
-`ANSIBLE_NET_USERNAME` and `ANSIBLE_NET_PASSWORD` in the job's namespace. Then
-configure the Jenkins shell environment (or your interactive shell):
+To generate JTAF-Ansible role and the respective variables, same shell script `utils/nitaprj.sh` has to be executed, but this time it has to be supplied with an argument `generate-role` along with the name of project created in step 4. The `generate-role` argument **MUST** be supplied with additional arguments that are as follows:
 
-```sh
-export NITA_NETCONF_SECRET=my-fabric-netconf-credentials
-export NITA_NAMESPACE=nita
-bash ./run_build.sh
+* `-p` - Path to all Junos YANG files
+* `-x` - One or more device XML configuration files. They identify the configuration used to filter the schema and are also used to generate inventory and variables.
+* `-t` -  Device type or role identifier, such as `vqfx`. The role is placed in `roles/<device-type>_role`
+* `-v` - (optional) A YANG version label, such as `18.2R3`, printed by the wrapper
+
+Syntax
+```
+./nitaprj.sh generate-role <projectname> \
+  -p <yang-paths-and-files> -x <xml-config-files> -t <device-type> \
+  [-v <yang-version>]
+```
+For the below example `junos-terraform` repository was cloned locally, highlighted in step 2, as it contains required Junos YANG files and sample Junos XML configurations for `vqfx` device type.
+
+The generated trimmed schema is copied into the project's `configs` directory as either `trimmed_schema.json` or `trimmed_schema.json.gz`, depending on the installed `junos-terraform` version. The script passes that schema to `jtaf-xml2yaml`.
+
+```
+(venv) vishalc@vishalc-mbp nitaprj % ./nitaprj.sh generate-role my-fabric \
+  -p ../../../junos-terraform/examples/yang/18.2/18.2R3/common \
+     ../../../junos-terraform/examples/yang/18.2/18.2R3/junos-qfx/conf/*.yang \
+  -x ../../../junos-terraform/examples/evpn-vxlan-dc/dc1/*{spine,leaf}*.xml ../../../junos-terraform/examples/evpn-vxlan-dc/dc2/*spine*.xml \
+  -t vqfx \
+  -v 18.2R3
 ```
 
-`NITA_NAMESPACE` defaults to `nita` and is used by both the generated Job and
-every launcher Kubernetes operation. `NITA_NETCONF_SECRET` is optional: when set,
-both credential variables use required `secretKeyRef` entries, replacing any
-same-named plaintext entries from `group_vars/env.yaml`. Unrelated environment
-variables remain unchanged. A missing Secret or key prevents the pod from
-starting; the `build/runtime.yaml` defaults are not used in that case. When
-unset, the job uses credentials from `group_vars/env.yaml` if present, otherwise
-the `build/runtime.yaml` defaults. Jenkins environment credentials are
-not automatically forwarded to the job. Provision Secret values outside the
-repository; never commit them.
+### 6. Update Username and Password
 
-Jenkins runs `bash ./run_build.sh`, which checks Kubernetes Job completion after
-streaming logs. Rendering or deployment failures now fail the build. A previous
-`build` Job must have been removed (normally by its 120-second TTL) before a new
-build can start; an existing Job causes an explicit error instead of reusing its
-result.
+Update `build/runtime.yaml` for the NETCONF connection settings required by your environment. Provide username and password for `netconf_user` and `netconf_passwd` variables.
 
-Both shell entry points resolve paths relative to their own project directory.
-Before rendering, `build.sh` syntax-checks the deployment playbook to catch
-missing collections without deploying. Deployment uses `ansible_host`, then
-`management_interface.ip`, then the inventory hostname, stripping any CIDR suffix.
+```
+netconf_user: "{{ lookup('ansible.builtin.env', 'ANSIBLE_NET_USERNAME') | default('<USER>', true) }}"
 
-The rendering playbook first imports `make_etc_hosts.yaml` to populate device
-hostname resolution inside the Ansible container. Each device requires
-`ansible_host` or `management_interface.ip`. The task uses Ansible's built-in
-`lineinfile` module rather than the generic profile's shell/sudo helper, serializes
-updates, and permits in-place writes for container-mounted `/etc/hosts`.
-The container user must have write access to that file.
-
-To validate rendering without contacting devices (but updating the container's
-`/etc/hosts`), run inside the Ansible image:
-
-```sh
-ansible-playbook -i hosts build/sites.yaml
+netconf_passwd: "{{ lookup('ansible.builtin.env', 'ANSIBLE_NET_PASSWORD') | default('<PASSWD>', true) }}"
 ```
 
-`bash build.sh [output-directory]` renders and then deploys configuration.
+### 7. Build the project
 
-- The script will prompt to install `yaml2xls.py` if not found, which is required for generating the Excel file.
-- Sensitive environment variables in `group_vars/env.yaml` are scrubbed before packaging.
-- The script expects a `manifest` file in the project directory to determine which files to include in the archive.
-- The script distinguishes between being run from inside or outside a project directory by checking the name it is called with (`nitaprj.sh` vs `nitaprj`).
+Build the project using `utils/nitaprj.sh` shell script by supplying `build` argument along with `<project-name>`. 
 
-## Directory Structure
+Syntax
+```
+./nitaprj.sh build <project-name>
+```
 
-- `profiles/` - Contains project templates (profiles).
-- `group_vars/` and `host_vars/` - Ansible variable files.
-- `manifest` - List of files/directories to include in the build archive.
+The following example shows the build process of `my-fabric` project and the paths of the resulting files.
 
-## License
+```
+(venv) vishalc@vishalc-mbp nitaprj % ./nitaprj.sh build my-fabric
+Building project 'my-fabric'
+Building
+Current directory is /Users/vishalc/new_jtaf/nita/utils/nitaprj/my-fabric
+	zip warning: name not matched: # Files and directories to include in the NITA project archive.
+	zip warning: name not matched: # Directories are included recursively.
+  adding: ansible.cfg (deflated 32%)
+  adding: build/ (stored 0%)
+  adding: build/runtime.yaml (deflated 46%)
+  adding: build/sites.yaml (deflated 50%)
+  adding: build/commit.yaml (deflated 72%)
+  adding: build.sh (deflated 57%)
+  adding: configs/ (stored 0%)
+  adding: configs/trimmed_schema.json.gz (stored 0%)
+  adding: configs/.gitkeep (deflated 2%)
+  adding: configs/empty_leaf_paths.json (deflated 67%)
+  adding: create_ansible_job_k8s.py (deflated 62%)
+  adding: enrich_variables.py (deflated 72%)
+  adding: filter_plugins/ (stored 0%)
+  adding: filter_plugins/.gitkeep (stored 0%)
+  adding: filter_plugins/nita_management.py (deflated 76%)
+  adding: filter_plugins/jtaf_filters.py (deflated 73%)
+  adding: group_vars/ (stored 0%)
+  adding: group_vars/vqfx_role_candidate3/ (stored 0%)
+  adding: group_vars/vqfx_role_candidate3/all.yaml (deflated 66%)
+  adding: group_vars/vqfx_role_candidate4/ (stored 0%)
+  adding: group_vars/vqfx_role_candidate4/all.yaml (deflated 64%)
+  adding: group_vars/vqfx_role_candidate5/ (stored 0%)
+  adding: group_vars/vqfx_role_candidate5/all.yaml (deflated 54%)
+  adding: group_vars/vqfx_role_candidate2/ (stored 0%)
+  adding: group_vars/vqfx_role_candidate2/all.yaml (deflated 54%)
+  adding: group_vars/registry.yaml (deflated 77%)
+  adding: group_vars/vqfx_role_candidate17/ (stored 0%)
+  adding: group_vars/vqfx_role_candidate17/all.yaml (deflated 68%)
+  adding: group_vars/vqfx_role_candidate10/ (stored 0%)
+  adding: group_vars/vqfx_role_candidate10/all.yaml (deflated 70%)
+  adding: group_vars/vqfx_role_candidate11/ (stored 0%)
+  adding: group_vars/vqfx_role_candidate11/all.yaml (deflated 54%)
+  adding: group_vars/vqfx_role_candidate16/ (stored 0%)
+  adding: group_vars/vqfx_role_candidate16/all.yaml (deflated 70%)
+  adding: group_vars/vqfx_role_candidate9/ (stored 0%)
+  adding: group_vars/vqfx_role_candidate9/all.yaml (deflated 63%)
+  adding: group_vars/vqfx_role_candidate7/ (stored 0%)
+  adding: group_vars/vqfx_role_candidate7/all.yaml (deflated 57%)
+  adding: group_vars/vqfx_role_candidate1/ (stored 0%)
+  adding: group_vars/vqfx_role_candidate1/all.yaml (deflated 54%)
+  adding: group_vars/vqfx_role_candidate6/ (stored 0%)
+  adding: group_vars/vqfx_role_candidate6/all.yaml (deflated 56%)
+  adding: group_vars/vqfx_role_candidate8/ (stored 0%)
+  adding: group_vars/vqfx_role_candidate8/all.yaml (deflated 76%)
+  adding: group_vars/vqfx_role_candidate13/ (stored 0%)
+  adding: group_vars/vqfx_role_candidate13/all.yaml (deflated 73%)
+  adding: group_vars/vqfx_role_candidate14/ (stored 0%)
+  adding: group_vars/vqfx_role_candidate14/all.yaml (deflated 78%)
+  adding: group_vars/vqfx_role_candidate15/ (stored 0%)
+  adding: group_vars/vqfx_role_candidate15/all.yaml (deflated 73%)
+  adding: group_vars/vqfx_role_candidate12/ (stored 0%)
+  adding: group_vars/vqfx_role_candidate12/all.yaml (deflated 56%)
+  adding: group_vars/all.yaml (deflated 65%)
+  adding: hosts (deflated 85%)
+  adding: host_vars/ (stored 0%)
+  adding: host_vars/dc1-spine1.yaml (deflated 77%)
+  adding: host_vars/dc2-spine1.yaml (deflated 76%)
+  adding: host_vars/dc1-borderleaf1.yaml (deflated 79%)
+  adding: host_vars/dc1-leaf3.yaml (deflated 78%)
+  adding: host_vars/.gitkeep (stored 0%)
+  adding: host_vars/dc1-leaf2.yaml (deflated 75%)
+  adding: host_vars/dc1-leaf1.yaml (deflated 76%)
+  adding: host_vars/dc1-borderleaf2.yaml (deflated 79%)
+  adding: host_vars/dc2-spine2.yaml (deflated 76%)
+  adding: host_vars/dc1-spine2.yaml (deflated 77%)
+  adding: manifest (deflated 35%)
+  adding: make_etc_hosts.yaml (deflated 44%)
+  adding: project.yaml (deflated 72%)
+  adding: run_build.sh (deflated 51%)
+  adding: roles/ (stored 0%)
+  adding: roles/vqfx_role/ (stored 0%)
+  adding: roles/vqfx_role/defaults/ (stored 0%)
+  adding: roles/vqfx_role/defaults/main.yml (deflated 44%)
+  adding: roles/vqfx_role/templates/ (stored 0%)
+  adding: roles/vqfx_role/templates/template.j2 (deflated 91%)
+  adding: roles/.gitkeep (stored 0%)
+  adding: roles/vqfx_role/tasks/ (stored 0%)
+  adding: roles/vqfx_role/tasks/main.yml (deflated 66%)
+  adding: my-fabric.xlsx (deflated 6%)
+Build completed. Project file is /Users/vishalc/new_jtaf/nita/utils/nitaprj/my-fabric/my-fabric.zip
+           Variable xlsx file is /Users/vishalc/new_jtaf/nita/utils/nitaprj/my-fabric/my-fabric.xlsx
+Warning: The data within my-fabric.zip may contain sensitive information like password etc
 
-See individual files for license information.  
-Default profile and scripts are licensed under the Apache 2.0 License.
+```
 
----
+The command produces `my-fabric/my-fabric.zip` and `my-fabric/my-fabric.xlsx`. It packages the manifest entries, including the generated workbook, and generates the workbook from YAML files under `group_vars` and `host_vars`, excluding `registry.yaml`. The archive includes `hosts`, `group_vars`, and `host_vars` recursively, except `group_vars/env.y*` files are excluded. Existing output files are moved to `.bak` files.
+
+The build prints a warning after completion: `The data within my-fabric.zip may contain sensitive information like password etc`. Review the archive before sharing it.
+
+### 7. Use NITA Webapp
+
+Follow [NITA-WEBAPP](https://github.com/vishalchainani/nita-webapp#nita-web-application-2610) on how to access NITA Webapp.
+
+1. In the NITA web application, select `Network Types` from the left menu then click `Upload Zip` button to add the `<project-name>.zip` generated in preceding step. Below example shows addition of `my-fabric` project in NITA webapp.
+
+   ![Add a network type](../../docs/images/demo/demo_jtaf_anisble_adding_network_type.png)
+
+2. From the left menu navigate to `Networks` and click on `Add Network` button. Fill in the fields `Name` and `Description` provided in `New Network`. Select the `Network Type` from the drop menu which would be the `<project-name>`, and upload the `hosts` file from the created project folder. Then click on `Create` button.
+![Add Networks](../../docs/images/demo/demo_jtaf_ansible_add_networks.png)
+
+   ![Network Success](../../docs/images/demo/demo_jtaf_ansible_networks_success.png)
+
+
+3. Once the `Network` is successfully created it is displayed in a row on the Networks page. It provides few buttons when hovered over the newly created network. Click on `Workbook` button.
+![Workbook option](../../docs/images/demo/demo_jtaf_ansible_networks_added.png)
+
+4. From the newly created network page click on `Upload Workbook` button and select the spreadsheet `<project-name>.xlsx` created by `nitaprj.sh` shell script in step 3. In below example `my-fabric.xlsx` is uploaded.
+![Add workbook](../../docs/images/demo/demo_jtaf_ansible_add_workbook.png)
+
+5. Go to `Actions` menu within the same page, the click `Run` button of row `Build (apply JTAF roles)`.
+![JTAF Build successful](../../docs/images/demo/demo_jtaf_ansible_build_successful.png)
+
+
+
+For the NITA interface workflow, see [NITA examples](../../docs/nita-examples.md).

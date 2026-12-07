@@ -46,7 +46,7 @@ __pycache__/
 
 # Generated nitaprj validation output
 utils/nitaprj/nitaprj_validation_tmp/
-
+utils/nitaprj/my-fabric/
 # Generated source inventory
 dist/inventory/
 .venv-inventory/

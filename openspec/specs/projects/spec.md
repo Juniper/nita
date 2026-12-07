@@ -89,10 +89,14 @@ The system SHALL support creating a project-local JTAF Ansible role from one or 
 - **AND** the project can be uploaded and used by the NITA webapp as a valid network-type package
 
 ### Requirement: JTAF profile contract
-A `jtaf-ansible` project profile SHALL define the default project skeleton needed for role generation and build execution, including `project.yaml`, `ansible.cfg`, inventory, group variables, and build directory structure.
+A `jtaf-ansible` project profile SHALL define the project skeleton needed for role generation and build execution, including `project.yaml`, `ansible.cfg`, inventory, group variables, and build directory structure. Project creation SHALL only support this profile.
 
 #### Scenario: New profile is available to project creation
 - **GIVEN** a NITA operator creates a new project with the `jtaf-ansible` profile
 - **WHEN** the project directory is created
 - **THEN** the skeleton includes a role-ready layout with `roles/`, `filter_plugins/`, `configs/`, and `build/`
 - **AND** project actions are present for generate, build, dump, and test steps
+
+#### Scenario: Unsupported profile is rejected
+- **WHEN** an operator requests a profile other than `jtaf-ansible`
+- **THEN** project creation fails without creating a project directory
